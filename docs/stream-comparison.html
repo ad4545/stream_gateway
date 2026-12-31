@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kafka on EC2 · Three delivery paths</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f5f3;color:#152c39;font:16px/1.45 system-ui,sans-serif}
+main{max-width:1380px;margin:auto;padding:36px 4%}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(28px,3.5vw,48px);letter-spacing:-.045em;line-height:1.15;margin:8px 0 12px}
+h2{font-size:22px;letter-spacing:-.03em}h3{font-size:16px}
+small,summary{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.055em}
+header p,footer,details{color:#47606b;max-width:90ch}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:26px 0}
+article{--ink:#993e21;--tint:#fff1e9;background:white;border:1px solid #d7dedf;border-top:4px solid var(--ink);border-radius:12px;padding:18px;display:flex;flex-direction:column}
+article:nth-child(2){--ink:#06675b;--tint:#e1f7ef}
+article:nth-child(3){--ink:#3459a0;--tint:#eaf1ff}
+article small,article h3{color:var(--ink)}
+.path{display:flex;flex-direction:column;justify-content:center;flex:1;text-align:center;margin:20px 0}
+.node,.pair span{background:var(--tint);border-radius:7px;padding:9px 5px;font-weight:650;font-size:15px}
+.node span,.pair em{display:block;font:normal 13px/1.45 system-ui;color:#415762}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.edge{color:var(--ink);font-size:13px;display:flex;justify-content:center;align-items:center;gap:6px;min-height:32px}
+.edge:before{content:"↓";font-size:19px}
+.path svg{width:100%;height:25px;color:var(--ink)}
+.result{border-top:1px solid #dae3e5;padding-top:15px;font-size:15px;min-height:124px}
+nav{display:flex;flex-wrap:wrap;gap:7px;margin:20px 0 8px}
+button{cursor:pointer;background:white;border:1px solid #ccd6d8;padding:9px 15px;border-radius:24px;color:inherit;font:600 14px system-ui}
+button[aria-pressed=true]{background:#142f40;color:white;border-color:#142f40}
+button:hover{box-shadow:0 0 0 2px #a7bbbf}
+#scenario{background:#142f40;color:white;border-radius:12px;padding:20px}
+#scenario .grid{margin:16px 0 0;font-size:15px}
+#scenario h3{color:#9ddacf;margin-bottom:5px}
+.scroll{overflow:auto;margin:12px 0 20px}table{border-collapse:collapse;width:100%;text-align:left;font-size:15px;min-width:760px}
+th,td{padding:12px;vertical-align:top;border-bottom:1px solid #ccd6d8}
+thead{background:#e4eae9}td{width:28%}section{margin:26px 0}
+summary{cursor:pointer}a{color:#145e77}footer,details{font-size:14px;margin:16px 0}
+@media(max-width:820px){.grid{grid-template-columns:1fr}.result{min-height:0}}
+@media print{body{background:white}main{padding:0}article,#scenario,table{break-inside:avoid}*{print-color-adjust:exact}.grid{grid-template-columns:repeat(3,1fr)}nav{display:none}table{min-width:0}}
+</style>
+<main>
+<header><small>EC2 &nbsp; / &nbsp; STREAM DELIVERY &nbsp; / &nbsp; DESIGN REVIEW</small>
+<h1>Who tracks each service’s progress?</h1>
+<p>Use direct Kafka consumers when each microservice needs independent replay and can reach Kafka. Keep a gRPC gateway when clients need a common endpoint and can share a live feed.</p></header>
+<div class="grid">
+<article><small>01 &nbsp; CURRENT</small><h2>Handler + router</h2>
+<div class="path">
+<div class="node">Kafka<span>One handler group per topic</span></div>
+<div class="edge">Consumer per matching topic</div>
+<div class="node">EC2 · Stream Handler<span>Adapter selects one router</span></div>
+<div class="edge">Pekko across instances</div>
+<div class="node">EC2 · Stream Router<span>Publish → ACK → handler may commit</span></div>
+<div class="edge">Shared topic hub · gRPC</div>
+<svg viewBox="0 0 300 25" preserveAspectRatio="none" aria-hidden="true"><path d="M150 0V7H75V22m-5-5 5 5 5-5M150 7H225V22m-5-5 5 5 5-5" stroke="currentColor" fill="none" stroke-width="1.6"/></svg>
+<div class="pair"><span>Navigation</span><span>Monitoring</span></div></div>
+<div class="result"><h3>Shared progress</h3>The router acknowledges a send before subscribers receive it. A second router can create a separate hub for the same topic.</div></article>
+<article><small>02 &nbsp; RECOMMENDED FOR REPLAY</small><h2>Direct Kafka</h2>
+<div class="path">
+<div class="node">Kafka<span>Each group reads the same topic</span></div>
+<div class="edge">Two independent reads</div>
+<svg viewBox="0 0 300 25" preserveAspectRatio="none" aria-hidden="true"><path d="M150 0V7H75V22m-5-5 5 5 5-5M150 7H225V22m-5-5 5 5 5-5" stroke="currentColor" fill="none" stroke-width="1.6"/></svg>
+<div class="pair"><span>Navigation<em>Group nav</em></span><span>Monitoring<em>Group monitor</em></span></div>
+<div class="pair"><div class="edge">Assign partitions</div><div class="edge">Assign partitions</div></div>
+<div class="pair"><span>EC2 replicas<em>Nav 1 · P0<br>Nav 2 · P1</em></span><span>EC2 replica<em>Monitor 1<br>P0 + P1</em></span></div>
+<div class="pair"><div class="edge">Process in order</div><div class="edge">Process in order</div></div>
+<div class="pair"><span>Nav commits<em>Its own offsets</em></span><span>Monitor commits<em>Its own offsets</em></span></div></div>
+<div class="result"><h3>Independent progress</h3>Each service runs a shared client library inside its EC2 processes. Replicas divide partitions. Adding groups increases Kafka traffic.</div></article>
+<article><small>03 &nbsp; IF gRPC IS REQUIRED</small><h2>Independent gateways</h2>
+<div class="path">
+<div class="node">Kafka<span>One group per interested gateway</span></div>
+<div class="edge">Both read the full topic</div>
+<svg viewBox="0 0 300 25" preserveAspectRatio="none" aria-hidden="true"><path d="M150 0V7H75V22m-5-5 5 5 5-5M150 7H225V22m-5-5 5 5 5-5" stroke="currentColor" fill="none" stroke-width="1.6"/></svg>
+<div class="pair"><span>EC2 gateway 1<em>Group G1<br>Local hub</em></span><span>EC2 gateway 2<em>Group G2<br>Local hub</em></span></div>
+<div class="edge">Isolated subscriber buffers</div>
+<div class="node">Internal load balancer<span>Routes each new gRPC stream</span></div>
+<div class="edge">Live updates</div>
+<div class="pair"><span>Navigation</span><span>Monitoring</span></div></div>
+<div class="result"><h3>Gateway progress</h3>Any gateway can serve a topic. A reconnect may land on another gateway. Independent replay needs a client checkpoint and a catch-up path.</div></article>
+</div>
+<h2>Follow a failure or scaling event</h2>
+<nav aria-label="Compare scenarios"></nav>
+<div id="scenario" aria-live="polite"></div>
+<section><h2>Where the bottlenecks move</h2>
+<div class="scroll"><table><thead><tr><th>Pressure point</th><th>01 · Current</th><th>02 · Direct Kafka</th><th>03 · Gateway</th></tr></thead>
+<tbody>
+<tr><th>Topic creation</th><td>Polls for amr.* every 30 s. A topic becomes visible to gRPC after its first record. Failed consumers can stay stopped.</td><td>Library subscribes by list or pattern and retries failures. Patterns pick up matching topics on metadata refresh.</td><td>Keep pending interests. Reconcile local topic lists on metadata refresh and subscriber changes.</td></tr>
+<tr><th>More instances</th><td>Each handler chooses one router. More routers can split a feed across independent hubs.</td><td>Kafka reassigns partitions within each group. A single hot partition still has one active reader per group.</td><td>Scale gateways for new streams. Existing streams stay connected until drained or reconnected.</td></tr>
+<tr><th>Slow consumer</th><td>The shared hub can stall. The 1,024-entry mailbox can reject new records. The one-entry queue can evict older ones.</td><td>Only the slow group falls behind, provided Kafka has capacity. Track lag and oldest unread record age.</td><td>Bound each subscriber’s buffer. Preserve the newest pending value per key when updates are complete snapshots.</td></tr>
+<tr><th>Ordering</th><td>Ordered dispatch during normal operation. gRPC omits offsets, so a client cannot identify stale retries from metadata.</td><td>Process each partition serially. Persist the last applied sequence with the state update and reject older retries.</td><td>Expose partition, topic generation and offset. Persist a client checkpoint across reconnects and reject stale records.</td></tr>
+<tr><th>Operating cost</th><td>Shared Kafka reads plus two application tiers, cluster discovery and remote ACKs.</td><td>Remove both tiers. Give each service Kafka access and maintain a client library. Budget for reads per group.</td><td>One gateway application plus a load balancer. Budget for reads per interested gateway and reconnect handling.</td></tr>
+</tbody></table></div></section>
+<h2>Decision test for EC2</h2>
+<p>Run one service in a separate test group. Stop it while another continues. Restart on a different EC2 instance, add a replica and verify that applied sequences never decrease. Compare p99 record age, catch-up time and Kafka outbound bytes at the same publish rate.</p>
+<footer>Assumptions · Each logical service needs one copy. Replicas share work. Ordering applies within a partition. Keep each entity on a stable partition or use a producer sequence per entity. Replay requires retained records and valid offsets. Catching up can temporarily increase latency. All examples are illustrative.</footer>
+<details><summary>CODE REFERENCES</summary>
+<a href="https://github.com/ad4545/stream_handler/blob/6328177095cfbdf027ed4bf2382683a2243afa87/src/main/scala/com/example/TopicDiscoveryActor.scala">Discovery</a> ·
+<a href="https://github.com/ad4545/stream_handler/blob/6328177095cfbdf027ed4bf2382683a2243afa87/src/main/scala/com/example/TopicSupervisorActor.scala">Router selection</a> ·
+<a href="https://github.com/ad4545/stream_handler/blob/6328177095cfbdf027ed4bf2382683a2243afa87/src/main/scala/com/example/ConsumerActor.scala">Handler commits</a> ·
+<a href="https://github.com/ad4545/stream_router/blob/e8ce67fc79afe68b4894f7e162c4315cde54465f/src/main/scala/com/example/RouterActor.scala">Publish and ACK</a> ·
+<a href="https://github.com/ad4545/stream_router/blob/e8ce67fc79afe68b4894f7e162c4315cde54465f/src/main/scala/com/example/TopicActor.scala">Queue</a> ·
+<a href="https://github.com/ad4545/stream_router/blob/e8ce67fc79afe68b4894f7e162c4315cde54465f/src/main/scala/com/example/GrpcStreamService.scala">gRPC lookup</a></details>
+</main>
+<script>
+const cases = [
+['Downtime','Navigation stops after offset 100. Monitoring reaches 150 on the same partition.',
+'The handler can commit through 150 while Navigation is offline. Rejoining the hub gives no reliable way to request 101–150.',
+'If Navigation committed 101 as its next offset, its replacement resumes at 101. Monitoring continues independently.',
+'The gateway may already be at 150. To resume at 101, store Navigation’s position and replay from Kafka before switching to live data.'],
+['Scale out','A topic has two partitions. A third EC2 instance joins.',
+'Another handler cannot add a third active reader for this topic. Another router has no guarantee of receiving the complete feed.',
+'The third consumer in the same group is idle for this topic. More partitions can increase parallelism, subject to key ordering.',
+'A third gateway can accept new clients and read both partitions in its own group. Kafka sends another copy if there is demand.'],
+['New topic','Navigation requests a matching topic before the producer publishes anything.',
+'Topic lookup can time out. The router only creates a hub after receiving a record.',
+'A matching pattern discovers the topic after metadata refresh. Choose earliest for a new group if the first retained message matters.',
+'Hold the subscription open, watch metadata and attach a local stream when the topic appears. Remove unused streams after a grace period.'],
+['Replay order','A service has applied updates 100, 105 and 108. A delayed retry delivers 103.',
+'The gRPC payload has no Kafka offset. Unless the producer included a sequence, the client cannot tell that 103 is stale.',
+'A durable per-partition high-water mark of 108 rejects 103. Commit after applying the state change. Handle topic recreation separately.',
+'The gateway must forward ordering metadata. The subscriber checks its durable high-water mark even when it reconnects to a different gateway.']
+]
+const nav=document.querySelector('nav'), panel=document.querySelector('#scenario')
+function show(i){
+  const [,question,...answers]=cases[i]
+  const title=document.createElement('h3'), grid=document.createElement('div')
+  title.textContent=question
+  grid.className='grid'
+  answers.forEach((answer,j)=>{
+    const box=document.createElement('div'), label=document.createElement('h3')
+    label.textContent=['01 · Current','02 · Direct Kafka','03 · Gateway'][j]
+    box.append(label,answer)
+    grid.append(box)
+  })
+  panel.replaceChildren(title,grid)
+  Array.from(nav.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
+}
+cases.forEach(([name],i)=>{
+  const button=document.createElement('button')
+  button.textContent=name
+  button.onclick=()=>show(i)
+  nav.append(button)
+})
+show(0)
+</script>
+</html>

@@ -1,5 +1,7 @@
 # Stream Gateway
 
+Download the [interactive architecture comparison](docs/stream-comparison.html) and open it in a browser to compare the original stack, direct Kafka consumers and this gateway.
+
 Run one Scala application on each EC2 instance. Each gateway reads the Kafka topics requested by its own gRPC subscribers and distributes records locally. No gateway discovery or Pekko cluster is needed.
 
 ```mermaid
