@@ -33,6 +33,10 @@ PLAINTEXT=1 GATEWAY=127.0.0.1:8080 node examples/grpc-client/client.mjs amr.robo
 
 The reference client logs base64 payloads and stores the last applied offset per partition in `client.checkpoint`. Give each subscriber its own writable `CHECKPOINT_FILE` on persistent storage. Use the same file after reconnecting or moving instances. The example assumes one writer. For production, update the checkpoint atomically with application state or use an idempotent handler. A crash between processing and persistence can cause a duplicate.
 
+## Connecting a microservice
+
+Follow the [microservice guide](docs/microservice-guide.md) to start a feed, add or remove individual topics, stop all delivery and resume from saved offsets.
+
 ## Subscription contract
 
 [Protobuf](src/main/protobuf/stream_router.proto) · [EC2 runbook](deployment/ec2/README.md) · [Delivery and migration](docs/delivery.md) · [Configuration](.env.example)
