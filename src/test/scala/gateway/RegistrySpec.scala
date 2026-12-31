@@ -31,6 +31,7 @@ class RegistrySpec extends AnyFunSuite:
     s.close()
     assert(r.counts == (0,0))
   }
+
   test("a slow consumer coalesces by key without blocking a fast one") {
     val r = new Registry(cfg)
     r.update(Map(name -> topic))
@@ -117,4 +118,3 @@ class RegistrySpec extends AnyFunSuite:
     intercept[IllegalArgumentException](cfg.copy(workers=0))
     assert(Settings.load(Map("KAFKA_BOOTSTRAP" -> "localhost:19092")).workers == 4)
   }
-
