@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline'
 import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
+import grpc from '@grpc/grpc-js'
 
 const root = fileURLToPath(new URL('../../',import.meta.url))
 const fixture = spawn('java', ['-cp','target/universal/stage/lib/*','integration/Fixture.java'],
@@ -13,6 +14,7 @@ const lines = createInterface({input:fixture.stdout})
 const clients = [8080,8081].map(p => connect('127.0.0.1:'+p,false))
 const streams = []
 const topic = 'amr.test-'+Date.now()
+let generation
 const deadline = setTimeout(() => { fixture.kill(); console.error('Integration timeout'); process.exit(1) },90000)
 async function command(op,n='') {
   fixture.stdin.write(op+' '+topic+' '+n+'\n')
@@ -41,7 +43,7 @@ try {
       const {record:r} = await next()
       seen[r.partition].push(r.offset)
       assert.ok(r.topicGeneration)
-      globalThis.generation = r.topicGeneration
+      generation = r.topicGeneration
     }
     assert.deepEqual(seen,[['0','1'],['0','1']])
   }
@@ -49,7 +51,7 @@ try {
   streams[0].cancel()
   await command('send',10)
   const read = subscribe(clients[1],[0,1].map(partition=>({
-    partition,lastApplied:'1',topicGeneration:globalThis.generation
+    partition,lastApplied:'1',topicGeneration:generation
   })))
   assert.equal((await read()).status,'REPLAY')
   const history = [[],[]]
@@ -74,6 +76,21 @@ try {
   await command('send',2)
   assert.equal((await data)[0].topic,topic)
   console.log('Legacy APIs passed')
+  const invalid = subscribe(clients[0],[{partition:0,lastApplied:'9999999',topicGeneration:generation}])
+  assert.equal((await invalid()).status,'REPLAY')
+  await assert.rejects(invalid(),e=>e.code===grpc.status.OUT_OF_RANGE)
+  const reset = subscribe(clients[1])
+  assert.equal((await reset()).status,'LIVE')
+  await command('delete')
+  assert.equal((await reset()).status,'RESET')
+  await wait(750)
+  await command('create')
+  await command('send',2)
+  assert.equal((await reset()).status,'LIVE')
+  const fresh = (await reset()).record
+  assert.notEqual(fresh.topicGeneration,generation)
+  assert.equal(fresh.offset,'0')
+  console.log('Out-of-range checkpoint and topic recreation passed')
   await command('delete')
 } finally {
   for(const stream of streams) { stream.on('error', e=>{if(e.code!==1)console.error(e)}); stream.cancel() }

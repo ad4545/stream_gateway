@@ -40,7 +40,15 @@ class Registry(val settings: Settings):
   }
   def counts: (Int,Int) = synchronized((sessions.size,hubs.size))
   def position(name: String, interest: Interest, partition: Int, initial: Long): Long = synchronized {
-    hubs.get(name).filter(_.interest eq interest).map(_.next.getOrElseUpdate(partition,initial)).getOrElse(initial)
+    hubs.get(name).filter(_.interest eq interest).map { h =>
+      val wasReady = h.next.size == interest.topic.partitions
+      val offset = h.next.getOrElseUpdate(partition,initial)
+      if !wasReady && h.next.size == interest.topic.partitions then
+        h.listeners.toList.foreach { s =>
+          if !s.entries(name).recovering then s.status(name,"LIVE")
+        }
+      offset
+    }.getOrElse(initial)
   }
   def update(found: Map[String,Topic]): Unit = synchronized {
     catalog = found
@@ -78,7 +86,7 @@ class Registry(val settings: Settings):
           startReplay(s,e)
         else
           if e.checkpoints.nonEmpty then s.status(e.name,"GENERATION_CHANGED")
-          s.status(e.name,"LIVE")
+          if h.next.size == t.partitions then s.status(e.name,"LIVE")
 
   def publish(interest: Interest, r: RawDataChunk): Unit = synchronized {
     hubs.get(r.topic).filter(_.interest eq interest).foreach { h =>
@@ -150,6 +158,8 @@ class Registry(val settings: Settings):
         else if c.remove then
           entries.remove(c.topic).foreach(detach)
           status(c.topic,"REMOVED")
+        else if !entries.contains(c.topic) && entries.size >= 4096 then
+          fail(Status.RESOURCE_EXHAUSTED.withDescription("Topic limit per stream reached"))
         else if !entries.contains(c.topic) then
           val e = new Entry(c.topic,c.checkpoints.map(p => p.partition -> p).toMap)
           entries(c.topic) = e

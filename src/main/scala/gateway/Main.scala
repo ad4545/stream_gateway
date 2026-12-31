@@ -4,14 +4,12 @@ import com.example.grpc.*
 import org.apache.pekko.{Done,NotUsed}
 import org.apache.pekko.actor.typed.ActorSystem
 import org.apache.pekko.actor.typed.scaladsl.Behaviors
-import org.apache.pekko.grpc.scaladsl.ServiceHandler
 import org.apache.pekko.http.scaladsl.Http
 import org.apache.pekko.http.scaladsl.model.*
 import org.apache.pekko.stream.KillSwitches
 import org.apache.pekko.stream.scaladsl.{Keep,Sink,Source}
 import scala.concurrent.{Await,Future}
 import scala.concurrent.duration.*
-import scala.util.{Failure,Success}
 
 class Gateway(val registry: Registry)(using system: ActorSystem[?]) extends StreamRouter:
   private given scala.concurrent.ExecutionContext = system.executionContext

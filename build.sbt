@@ -1,4 +1,5 @@
 name := "stream-gateway"
+maintainer := "Stream Gateway maintainers"
 version := "0.1.0"
 scalaVersion := "3.4.2"
 enablePlugins(PekkoGrpcPlugin, JavaAppPackaging)

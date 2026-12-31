@@ -10,17 +10,15 @@ import org.apache.kafka.common.serialization.{ByteArrayDeserializer, StringDeser
 import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.util.concurrent.*
-import java.util.concurrent.atomic.AtomicInteger
 import scala.jdk.CollectionConverters.*
-import scala.util.{Using, control}
 import scala.util.control.NonFatal
 
 class KafkaRuntime(val registry: Registry) extends AutoCloseable:
   private val cfg = registry.settings
   private val log = LoggerFactory.getLogger(getClass)
   private val pool = Executors.newFixedThreadPool(cfg.workers + 1)
-  private val replayPool = Executors.newFixedThreadPool(cfg.replays)
-  private val slots = new Semaphore(cfg.replays)
+  private val replayPool = new ThreadPoolExecutor(cfg.replays,cfg.replays,0L,TimeUnit.MILLISECONDS,
+    new ArrayBlockingQueue[Runnable](256))
   private val live = ConcurrentHashMap.newKeySet[Int]()
   private val lag = new ConcurrentHashMap[Int,Long]()
   @volatile private var stopping = false
@@ -31,7 +29,8 @@ class KafkaRuntime(val registry: Registry) extends AutoCloseable:
     val (sessions,hubs) = registry.counts
     val s = registry.stats
     Map("sessions" -> sessions.toLong,"topics" -> hubs.toLong,"ready" -> (if ready then 1L else 0L),
-      "replays" -> (cfg.replays-slots.availablePermits()).toLong,"records_total" -> s.records.sum(),
+      "replays" -> replayPool.getActiveCount.toLong,"queued_replays" -> replayPool.getQueue.size().toLong,
+      "records_total" -> s.records.sum(),
       "payload_bytes_total" -> s.bytes.sum(),"lag_records" -> lag.values.asScala.sum,
       "last_record_age_ms" -> s.ageMs,"dropped_total" -> s.dropped.sum(),
       "stale_total" -> s.stale.sum(),"restarts_total" -> s.restarts.sum())
@@ -40,17 +39,18 @@ class KafkaRuntime(val registry: Registry) extends AutoCloseable:
   def start(): Unit =
     registry.startReplay = (s,e) =>
       val h = e.hub.get
-      if !slots.tryAcquire() then s.fail(Status.RESOURCE_EXHAUSTED.withDescription("Retry replay later"))
-      else replayPool.execute(() =>
-        try replay(s,e,h)
+      try replayPool.execute(() =>
+        try
+          if s.active(e,h) then replay(s,e,h)
         catch
           case ex: OffsetOutOfRangeException =>
             if s.active(e,h) then s.fail(Status.OUT_OF_RANGE.withDescription("Kafka history expired"))
           case NonFatal(ex) =>
             log.warn("Replay failed for {}",e.name,ex)
             if s.active(e,h) then s.fail(Status.UNAVAILABLE.withDescription("Replay interrupted"))
-        finally slots.release()
       )
+      catch case _: RejectedExecutionException =>
+        s.fail(Status.RESOURCE_EXHAUSTED.withDescription("Retry replay later"))
     pool.execute(() => supervise(-1)(discover()))
     (0 until cfg.workers).foreach(i => pool.execute(() => supervise(i)(consume(i))))
 

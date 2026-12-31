@@ -18,11 +18,14 @@ class Fixture {
         switch (command[0]) {
           case "create" -> admin.createTopics(List.of(new NewTopic(topic,2,(short)1))).all().get();
           case "delete" -> admin.deleteTopics(List.of(topic)).all().get();
-          case "send" -> {
+          case "send", "bench" -> {
             int count = Integer.parseInt(command[2]);
             var results = new ArrayList<java.util.concurrent.Future<RecordMetadata>>();
-            for (int i=0; i<count; i++)
-              results.add(producer.send(new ProducerRecord<>(topic,i%2,"robot-"+(i%2),"update-"+i)));
+            for (int i=0; i<count; i++) {
+              var value = command[0].equals("bench") ? System.currentTimeMillis()+" "+i : "update-"+i;
+              results.add(producer.send(new ProducerRecord<>(topic,i%2,"robot-"+(i%2),value)));
+              if(command[0].equals("bench") && i%10 == 9) Thread.sleep(10);
+            }
             for (var result : results) result.get();
           }
           default -> throw new IllegalArgumentException(command[0]);

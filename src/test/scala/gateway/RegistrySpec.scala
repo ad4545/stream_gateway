@@ -12,6 +12,8 @@ class RegistrySpec extends AnyFunSuite:
   private def record(n: Long, key: String = "a") =
     RawDataChunk(topic=name,key=key,partition=0,offset=n,topicGeneration="v1")
   private def next(s: Registry#Session) = Await.result(s.next(),1.second).get
+  private def assigned(r: Registry): Unit =
+    r.position(name,r.interests(name),0,0L)
 
   test("a new topic activates pending subscriptions and the last removal releases it") {
     val r = new Registry(cfg)
@@ -20,6 +22,7 @@ class RegistrySpec extends AnyFunSuite:
     s.command(SubscriptionCommand(name))
     assert(next(s).status == "PENDING")
     r.update(Map(name -> topic))
+    assigned(r)
     assert(next(s).status == "LIVE")
     assert(r.interests(name).fromStart)
     s.command(SubscriptionCommand(name,remove=true))
@@ -36,6 +39,7 @@ class RegistrySpec extends AnyFunSuite:
     val slow = r.open()
     Seq(fast,slow).foreach { s =>
       s.command(SubscriptionCommand(name))
+      assigned(r)
       assert(next(s).status == "LIVE")
     }
     val i = r.interests(name)
@@ -76,10 +80,12 @@ class RegistrySpec extends AnyFunSuite:
     r.update(Map(name -> topic))
     val s = r.open()
     s.command(SubscriptionCommand(name))
+    assigned(r)
     next(s)
     val previous = r.interests(name)
     r.publish(previous,record(99))
     r.update(Map(name -> Topic("v2",1)))
+    assigned(r)
     assert(next(s).status == "RESET")
     assert(next(s).status == "LIVE")
     r.publish(previous,record(100))
