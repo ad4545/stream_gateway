@@ -131,7 +131,6 @@ class Registry(val settings: Settings):
         pending = Some(p)
         p.future
     }
-
     private def send(event: StreamEvent): Unit =
       pending match
         case Some(p) =>

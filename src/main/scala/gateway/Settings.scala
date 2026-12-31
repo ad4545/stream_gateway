@@ -36,4 +36,3 @@ object Settings:
       get("WORKERS","4").toInt, get("DISCOVERY_MS","5000").toInt, get("IDLE_MS","60000").toInt,
       get("BUFFER_RECORDS","128").toInt, get("MAX_REPLAYS","4").toInt, get("GRPC_PORT","8080").toInt,
       get("ADMIN_PORT","9090").toInt, get("GRPC_BIND","127.0.0.1"), get("ADMIN_BIND","127.0.0.1"), props)
-

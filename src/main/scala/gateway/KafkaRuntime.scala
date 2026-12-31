@@ -169,4 +169,3 @@ class KafkaRuntime(val registry: Registry) extends AutoCloseable:
     Seq(pool,replayPool).foreach { executor =>
       if !executor.awaitTermination(4,TimeUnit.SECONDS) then executor.shutdownNow()
     }
-

@@ -50,4 +50,3 @@ for port in 9091 9090; do
   curl -fsS --retry 20 --retry-connrefused --retry-delay 2 "http://127.0.0.1:$port/ready"
 done
 npm test --prefix examples/grpc-client
-

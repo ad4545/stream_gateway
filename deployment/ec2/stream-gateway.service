@@ -1,0 +1,23 @@
+[Unit]
+Description=Kafka stream gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=stream-gateway
+Group=stream-gateway
+EnvironmentFile=/etc/stream-gateway/gateway.env
+WorkingDirectory=/opt/stream-gateway/current
+ExecStart=/opt/stream-gateway/current/bin/stream-gateway
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

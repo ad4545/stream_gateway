@@ -1,0 +1,28 @@
+name: Verify gateway
+on:
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: sbt
+      - uses: sbt/setup-sbt@v1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --prefix examples/grpc-client
+      - run: sbt -batch test stage Universal/packageBin
+      - run: bash integration/run.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gateway-zip
+          path: target/universal/*.zip

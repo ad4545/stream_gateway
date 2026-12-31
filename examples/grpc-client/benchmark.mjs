@@ -51,4 +51,3 @@ try {
   client.close()
   fixture.stdin.end()
 }
-

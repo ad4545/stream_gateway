@@ -46,4 +46,3 @@ for (;;) {
   await sleep(delay + Math.random() * 250)
   delay = Math.min(30000, delay * 2)
 }
-

@@ -127,4 +127,3 @@ try {
   fixture.stdin.end()
   clearTimeout(deadline)
 }
-

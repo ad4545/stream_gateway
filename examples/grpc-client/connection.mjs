@@ -9,4 +9,3 @@ const { StreamRouter } = grpc.loadPackageDefinition(definition).com.example.grpc
 export function connect(address, tls = true) {
   return new StreamRouter(address, tls ? grpc.credentials.createSsl() : grpc.credentials.createInsecure())
 }
-

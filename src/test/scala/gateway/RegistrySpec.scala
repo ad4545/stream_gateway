@@ -31,7 +31,6 @@ class RegistrySpec extends AnyFunSuite:
     s.close()
     assert(r.counts == (0,0))
   }
-
   test("a slow consumer coalesces by key without blocking a fast one") {
     val r = new Registry(cfg)
     r.update(Map(name -> topic))

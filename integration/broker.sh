@@ -22,4 +22,3 @@ echo "$dir/server.properties" >target/integration/config.path
 id=$(java -cp "$cp" kafka.tools.StorageTool random-uuid)
 java -cp "$cp" kafka.tools.StorageTool format -t "$id" -c "$dir/server.properties"
 exec java -Xmx512m -cp "$cp" kafka.Kafka "$dir/server.properties"
-
