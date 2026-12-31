@@ -6,6 +6,8 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import grpc from '@grpc/grpc-js'
+import loader from '@grpc/proto-loader'
+import { readFileSync } from 'node:fs'
 
 const root = fileURLToPath(new URL('../../',import.meta.url))
 const fixture = spawn('java', ['-cp','target/universal/stage/lib/*','integration/Fixture.java'],
@@ -32,6 +34,11 @@ function subscribe(client,checkpoints=[]) {
   }
 }
 try {
+  const healthService = grpc.loadPackageDefinition(loader.loadSync(root+'src/main/protobuf/health.proto')).grpc.health.v1.Health
+  const health = new healthService('127.0.0.1:8080',grpc.credentials.createInsecure())
+  const response = await new Promise((resolve,reject)=>health.check({},(e,r)=>e?reject(e):resolve(r)))
+  assert.equal(response.status,1)
+  health.close()
   const [a,b] = clients.map(c=>subscribe(c))
   for (const next of [a,b]) assert.equal((await next()).status,'PENDING')
   await command('create')
@@ -76,6 +83,27 @@ try {
   await command('send',2)
   assert.equal((await data)[0].topic,topic)
   console.log('Legacy APIs passed')
+  const path = root+'target/integration/'+topic+'.checkpoint'
+  function startClient(port) {
+    const child = spawn(process.execPath,['client.mjs',topic],{env:{...process.env,
+      CHECKPOINT_FILE:path, GATEWAY:'127.0.0.1:'+port, PLAINTEXT:'1'}})
+    const status = createInterface({input:child.stderr})[Symbol.asyncIterator]()
+    const output = createInterface({input:child.stdout})[Symbol.asyncIterator]()
+    return {child,status,output}
+  }
+  const first = startClient(8080)
+  assert.match((await first.status.next()).value,/LIVE/)
+  await command('send',2)
+  for(let n=0;n<2;n++) assert.equal(JSON.parse((await first.output.next()).value).offset,'9')
+  await wait(100)
+  first.child.kill()
+  assert.equal(Object.keys(JSON.parse(readFileSync(path))[topic]).length,2)
+  await command('send',2)
+  const second = startClient(8081)
+  assert.match((await second.status.next()).value,/REPLAY/)
+  for(let n=0;n<2;n++) assert.equal(JSON.parse((await second.output.next()).value).offset,'10')
+  second.child.kill()
+  console.log('Reference client persisted offsets and resumed on another gateway')
   const invalid = subscribe(clients[0],[{partition:0,lastApplied:'9999999',topicGeneration:generation}])
   assert.equal((await invalid()).status,'REPLAY')
   await assert.rejects(invalid(),e=>e.code===grpc.status.OUT_OF_RANGE)
@@ -83,6 +111,7 @@ try {
   assert.equal((await reset()).status,'LIVE')
   await command('delete')
   assert.equal((await reset()).status,'RESET')
+  assert.equal((await reset()).status,'PENDING')
   await wait(750)
   await command('create')
   await command('send',2)

@@ -29,6 +29,7 @@ class Registry(val settings: Settings):
   final class Entry(val name: String, val checkpoints: Map[Int, Checkpoint]):
     var hub = Option.empty[Hub]
     var waiting = false
+    var pendingSent = false
     var recovering = false
     val accepted = mutable.Map.empty[Int,Long]
 
@@ -74,9 +75,11 @@ class Registry(val settings: Settings):
   private def attach(s: Session, e: Entry): Unit =
     catalog.get(e.name) match
       case None =>
-        if !e.waiting then s.status(e.name,"PENDING")
+        if !e.pendingSent then s.status(e.name,"PENDING")
+        e.pendingSent = true
         e.waiting = initialized
       case Some(t) =>
+        e.pendingSent = false
         val h = hubs.getOrElseUpdate(e.name, new Hub(e.name, Interest(t,e.waiting)))
         e.hub = Some(h)
         h.listeners += s

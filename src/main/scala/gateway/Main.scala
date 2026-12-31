@@ -1,6 +1,8 @@
 package gateway
 
 import com.example.grpc.*
+import _root_.grpc.health.v1.*
+import org.apache.pekko.grpc.scaladsl.ServiceHandler
 import org.apache.pekko.{Done,NotUsed}
 import org.apache.pekko.actor.typed.ActorSystem
 import org.apache.pekko.actor.typed.scaladsl.Behaviors
@@ -32,7 +34,7 @@ class Gateway(val registry: Registry)(using system: ActorSystem[?]) extends Stre
           }
           NotUsed
         }
-    }.mapMaterializedValue(_ => NotUsed)
+    }.keepAlive(30.seconds, () => StreamEvent(status="HEARTBEAT")).mapMaterializedValue(_ => NotUsed)
 
 object Main:
   def main(args: Array[String]): Unit =
@@ -52,7 +54,12 @@ object Main:
         case _ => HttpResponse(StatusCodes.NotFound)
     try
       kafka.start()
-      val service = StreamRouterHandler(new Gateway(kafka.registry))
+      val health = new Health:
+        def check(in: HealthCheckRequest): Future[HealthCheckResponse] =
+          if kafka.ready then Future.successful(HealthCheckResponse(HealthCheckResponse.ServingStatus.SERVING))
+          else Future.failed(io.grpc.Status.UNAVAILABLE.withDescription("Kafka unavailable").asRuntimeException())
+      val service = ServiceHandler.concatOrNotFound(
+        StreamRouterHandler.partial(new Gateway(kafka.registry)), HealthHandler.partial(health))
       val api = Await.result(http.newServerAt(cfg.bind,cfg.port).bind(service),20.seconds)
       val admin = Await.result(http.newServerAt(cfg.adminBind,cfg.adminPort).bindSync(management),20.seconds)
       val shutdown = org.apache.pekko.actor.CoordinatedShutdown(system)

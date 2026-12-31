@@ -23,7 +23,7 @@ class KafkaRuntime(val registry: Registry) extends AutoCloseable:
   private val lag = new ConcurrentHashMap[Int,Long]()
   @volatile private var stopping = false
   @volatile private var refreshed = 0L
-  def ready: Boolean = !stopping && live.size == cfg.workers &&
+  def ready: Boolean = !stopping && refreshed > 0 && live.size == cfg.workers &&
     System.currentTimeMillis() - refreshed < math.max(20000L, cfg.refreshMs * 3L)
   def metrics: String =
     val (sessions,hubs) = registry.counts
@@ -120,7 +120,8 @@ class KafkaRuntime(val registry: Registry) extends AutoCloseable:
         if System.nanoTime() >= refresh then
           val desired = registry.interests
           if desired.keySet != current.keySet || desired.exists((n,x) => !(x eq current(n))) then
-            c.unsubscribe()
+            if desired.isEmpty || desired.exists((n,x) => current.get(n).exists(old => !(old eq x))) then
+              c.unsubscribe()
             current = desired
             if current.nonEmpty then c.subscribe(current.keys.toList.asJava,listener)
           lag.put(i,c.assignment().asScala.map(tp => c.currentLag(tp).orElse(0L)).sum)
