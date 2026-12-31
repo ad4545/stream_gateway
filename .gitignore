@@ -1,0 +1,11 @@
+target/
+.local/
+.bsp/
+.metals/
+.bloop/
+.idea/
+node_modules/
+.env
+*.log
+*.checkpoint*
+.DS_Store

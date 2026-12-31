@@ -1,0 +1,34 @@
+syntax = "proto3";
+package com.example.grpc;
+message TopicStreamRequest { string topic = 1; }
+message RawDataChunk {
+  string topic = 1;
+  string key = 2;
+  bytes payload = 3;
+  int32 partition = 4;
+  int64 offset = 5;
+  int64 timestamp = 6;
+  string topic_generation = 7;
+}
+message ListTopicsRequest {}
+message TopicList { repeated string topics = 1; }
+message Checkpoint {
+  int32 partition = 1;
+  int64 last_applied = 2;
+  string topic_generation = 3;
+}
+message SubscriptionCommand {
+  string topic = 1;
+  bool remove = 2;
+  repeated Checkpoint checkpoints = 3;
+}
+message StreamEvent {
+  string topic = 1;
+  string status = 2;
+  RawDataChunk record = 3;
+}
+service StreamRouter {
+  rpc SubscribeToTopic(TopicStreamRequest) returns (stream RawDataChunk);
+  rpc ListTopics(ListTopicsRequest) returns (TopicList);
+  rpc Subscribe(stream SubscriptionCommand) returns (stream StreamEvent);
+}
